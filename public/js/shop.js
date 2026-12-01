@@ -75,6 +75,72 @@ function cldResize(url, width){
   return `${before}w_${width},q_auto,f_auto,c_limit/${after}`;
 }
 
+// MỚI: tải ảnh về máy (bản chất lượng cao nhất đang lưu trên web, không qua nén resize).
+// Với ảnh Cloudinary thì bỏ phần tham số resize cldResize đã chèn; ảnh R2 giữ nguyên link.
+function originalImageUrl(url){
+  if(!url || typeof url !== 'string') return url;
+  return url.replace(/\/upload\/w_\d+,q_auto,f_auto,c_limit\//, '/upload/');
+}
+function slugForFile(str){
+  return String(str || 'anh').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd')
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'anh';
+}
+function triggerImageDownload(url, fileName){
+  const a = document.createElement('a');
+  a.href = '/api/download-image?url=' + encodeURIComponent(originalImageUrl(url)) + '&name=' + encodeURIComponent(fileName);
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+function showDownloadToast(text){
+  let t = document.getElementById('downloadToast');
+  if(!t){
+    t = document.createElement('div');
+    t.id = 'downloadToast';
+    t.className = 'download-toast';
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(showDownloadToast._timer);
+  showDownloadToast._timer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+// Tải 1 ảnh trong thư viện ảnh của sản phẩm đang xem chi tiết
+function downloadDetailImage(index){
+  const p = currentDetailProduct;
+  if(!p) return;
+  const gallery = getDetailGallery(p);
+  const url = gallery[index];
+  if(!url) return;
+  triggerImageDownload(url, 'GiftLab-' + slugForFile(p.name) + '-' + (index + 1));
+  showDownloadToast('Đang tải ảnh về máy ✓');
+}
+// Tải tất cả ảnh của sản phẩm (cách nhau ~0.5 giây để trình duyệt không chặn)
+async function downloadAllDetailImages(btn){
+  const p = currentDetailProduct;
+  if(!p) return;
+  const gallery = getDetailGallery(p);
+  if(!gallery.length) return;
+  const oldText = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Đang tải...'; }
+  for(let i = 0; i < gallery.length; i++){
+    triggerImageDownload(gallery[i], 'GiftLab-' + slugForFile(p.name) + '-' + (i + 1));
+    await new Promise(r => setTimeout(r, 500));
+  }
+  if(btn){ btn.disabled = false; btn.textContent = oldText; }
+  showDownloadToast('Đã tải ' + gallery.length + ' ảnh ✓');
+}
+// Tải ảnh đang xem trong khung phóng to
+function downloadZoomImage(e){
+  e.stopPropagation();
+  const url = currentZoomGallery[currentZoomIndex];
+  if(!url) return;
+  const name = currentDetailProduct ? slugForFile(currentDetailProduct.name) : 'anh';
+  triggerImageDownload(url, 'GiftLab-' + name + '-' + (currentZoomIndex + 1));
+  showDownloadToast('Đang tải ảnh về máy ✓');
+}
+
 // MỚI: khử ký tự đặc biệt HTML trước khi chèn text do admin tự nhập (mô tả gói quà,
 // tên dịch vụ kèm thêm...) vào innerHTML, tránh hỏng cấu trúc trang nếu có ký tự lạ
 function escapeHtml(str){
@@ -902,6 +968,7 @@ function ensureImageZoomOverlay(){
     <img id="imageZoomImg" alt="">
     <button id="imageZoomNext" class="image-zoom-nav-btn" style="right:16px;" onclick="event.stopPropagation(); navImageZoom(1);">›</button>
     <div id="imageZoomDots" class="image-zoom-dots"></div>
+    <button type="button" class="image-zoom-download" onclick="downloadZoomImage(event)">⬇ Tải ảnh</button>
   `;
   overlay.addEventListener('click', (e) => { if(e.target === overlay) closeImageZoom(); });
   // Vuốt trái/phải trên điện thoại/tablet để chuyển ảnh
@@ -1032,7 +1099,7 @@ function renderProductDetail(){
   panel.innerHTML = `
     <div class="product-detail-close" onclick="closeProductDetail(true)">✕</div>
     <div class="detail-gallery">
-      <div class="detail-main-img">${mainImg ? `<img src="${cldResize(mainImg, 900)}" alt="${p.name}">` : '🎁'}${navBtnsHtml}</div>
+      <div class="detail-main-img">${mainImg ? `<img src="${cldResize(mainImg, 900)}" alt="${p.name}">` : '🎁'}${navBtnsHtml}${mainImg ? `<button type="button" class="detail-dl-fab" onclick="event.stopPropagation(); downloadDetailImage(${detailMainImageIndex});">⬇ Tải ảnh</button>` : ''}</div>
       ${gallery.length > 1 ? `<div class="detail-thumbs">${thumbsHtml}</div>` : ''}
     </div>
     <div class="detail-info">
@@ -1040,6 +1107,15 @@ function renderProductDetail(){
       <div class="detail-price">${priceLabel(p)}</div>
       ${p.description ? `<p class="detail-desc">${p.description.replace(/\n/g, '<br>')}</p>` : ''}
       <div class="variant-list" style="margin-top:16px;">${variantsHtml}</div>
+      ${gallery.length ? `
+      <div class="detail-dl-box">
+        <b>⬇ Tải ảnh về máy</b>
+        <div class="detail-dl-row">
+          <button type="button" class="detail-dl-btn fill" onclick="downloadDetailImage(detailMainImageIndex)">Tải ảnh đang xem</button>
+          ${gallery.length > 1 ? `<button type="button" class="detail-dl-btn" onclick="downloadAllDetailImages(this)">Tải tất cả (${gallery.length} ảnh)</button>` : ''}
+        </div>
+        <div class="detail-dl-hint">Ảnh chất lượng cao nhất đang lưu trên web.</div>
+      </div>` : ''}
     </div>
   `;
 }
