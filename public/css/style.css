@@ -838,3 +838,34 @@ button.danger{
   #shop .section-head{ padding: 0; }
   #shop .grid{ padding: 0 0 8px; }
 }
+
+/* ============================================================
+   MỚI: Tải ảnh sản phẩm về máy (trang chi tiết sản phẩm + khung phóng to ảnh)
+   ============================================================ */
+.detail-dl-fab{
+  position:absolute; right:10px; bottom:10px; z-index:3;
+  background:rgba(255,255,255,0.94); color:var(--rose-deep); border:none;
+  border-radius:999px; padding:8px 14px; font:600 13px 'Be Vietnam Pro',sans-serif;
+  cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.18);
+}
+.detail-dl-box{ margin-top:16px; border:1px solid var(--line); background:#fff; border-radius:14px; padding:12px 14px; }
+.detail-dl-box b{ display:block; font-size:13px; margin-bottom:8px; }
+.detail-dl-row{ display:flex; gap:8px; flex-wrap:wrap; }
+.detail-dl-btn{
+  border:1px solid var(--rose-deep); background:#fff; color:var(--rose-deep); border-radius:10px;
+  padding:9px 14px; font:600 13px 'Be Vietnam Pro',sans-serif; cursor:pointer;
+}
+.detail-dl-btn.fill{ background:var(--rose-deep); color:#fff; }
+.detail-dl-btn:disabled{ opacity:0.6; cursor:wait; }
+.detail-dl-hint{ font-size:12px; color:var(--ink-soft); margin-top:8px; }
+.image-zoom-download{
+  position:absolute; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); left:50%; transform:translateX(-50%);
+  background:rgba(255,255,255,0.94); color:var(--rose-deep); border:none; border-radius:999px;
+  padding:9px 16px; font:600 13px 'Be Vietnam Pro',sans-serif; cursor:pointer;
+}
+.download-toast{
+  position:fixed; left:50%; bottom:calc(90px + env(safe-area-inset-bottom, 0px)); transform:translate(-50%, 20px);
+  background:var(--ink); color:#fff; padding:10px 16px; border-radius:12px; font-size:13px;
+  opacity:0; transition:.2s; z-index:99; pointer-events:none; max-width:90vw; text-align:center;
+}
+.download-toast.show{ opacity:1; transform:translate(-50%, 0); }
