@@ -125,6 +125,41 @@ app.get('/product/:id', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+// MỚI: tải ảnh sản phẩm về máy cho khách (trang chủ). Trình duyệt không cho tải thẳng ảnh
+// nằm ở tên miền khác (R2) bằng nút "tải về", nên ảnh được chuyển qua server này và gắn
+// header "attachment" để máy khách tự lưu file. CHỈ cho phép ảnh từ kho ảnh của shop
+// (R2, Cloudinary, Shopee) - chặn người lạ dùng đường này để tải link bất kỳ.
+app.get('/api/download-image', rateLimit('download-image', 60, 10 * 60 * 1000), async (req, res) => {
+  try {
+    const rawUrl = String(req.query.url || '');
+    let target;
+    try { target = new URL(rawUrl); } catch (e) { return res.status(400).json({ error: 'Link ảnh không hợp lệ' }); }
+    if (target.protocol !== 'https:') return res.status(400).json({ error: 'Link ảnh không hợp lệ' });
+
+    const allowedHosts = ['res.cloudinary.com', 'cf.shopee.vn'];
+    try { if (R2_PUBLIC_URL_BASE) allowedHosts.push(new URL(R2_PUBLIC_URL_BASE).hostname); } catch (e) {}
+    if (!allowedHosts.includes(target.hostname)) return res.status(400).json({ error: 'Chỉ tải được ảnh của shop' });
+
+    const upstream = await fetch(target.toString(), { redirect: 'error' });
+    if (!upstream.ok || !upstream.body) return res.status(502).json({ error: 'Không tải được ảnh, thử lại giúp mình' });
+    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    if (!contentType.startsWith('image/')) return res.status(400).json({ error: 'File không phải ảnh' });
+
+    const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : contentType.includes('gif') ? 'gif' : 'jpg';
+    const baseName = String(req.query.name || 'GiftLab-anh').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'GiftLab-anh';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${baseName}.${ext}"`);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    const len = upstream.headers.get('content-length');
+    if (len) res.setHeader('Content-Length', len);
+    const { Readable } = require('stream');
+    Readable.fromWeb(upstream.body).on('error', () => res.destroy()).pipe(res);
+  } catch (err) {
+    console.error('Lỗi tải ảnh cho khách:', err.message);
+    if (!res.headersSent) res.status(500).json({ error: 'Không tải được ảnh, thử lại giúp mình' });
+  }
+});
+
 // ---------- Helper: đọc / ghi file JSON ----------
 function readJSON(file) {
   return JSON.parse(fs.readFileSync(file, 'utf-8'));
